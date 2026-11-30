@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.5
+
+- A forecast that times out is retried once in a fresh simulator instead of being dropped.
+
 ## 0.18.4
 
 - Fixed the simulator failing when a Kaiser Crab arm (Crusher or Rocket) dies.
