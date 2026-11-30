@@ -338,6 +338,8 @@ internal static class SimulationClient
                     catch (OperationCanceledException)
                     {
                         await Restart();
+                        // A long-lived worker can get stuck on state left by earlier forecasts: retry once in a fresh one.
+                        if (attempt == 0) continue;
                         return Unavailable("Simulation timed out; simulator restarted");
                     }
                     catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException)
