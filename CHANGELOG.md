@@ -1,4 +1,8 @@
-# Changelog
+﻿# Changelog
+
+## 0.18.9-ts (talentshards branch)
+
+- Fixed a `Combat state mismatch` (e.g. Scrolls of Biting) when the forecast branched on a card choice: each branch now replays a fresh copy of the run.
 
 ## 0.18.8-ts (talentshards branch)
 
