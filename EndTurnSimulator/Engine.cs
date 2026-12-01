@@ -380,7 +380,7 @@ internal static class Engine
         var request = JsonSerializer.Deserialize<SimulationRequest>(json) ?? throw new InvalidDataException();
         Initialize(data, request.BaseLib, request.Mods);
         if (typeof(CombatState).Module.ModuleVersionId.ToString() != request.GameModule || ModelIdSerializationCache.Hash != request.ModelHash)
-            return Unknown("Engine version mismatch");
+            return Unknown($"Engine version mismatch (module {typeof(CombatState).Module.ModuleVersionId} from {typeof(CombatState).Assembly.Location})");
         var reader = new PacketReader();
         reader.Reset(Convert.FromBase64String(request.Replay));
         var replay = reader.Read<CombatReplay>();
@@ -447,6 +447,11 @@ internal static class Engine
         CombatReplay replay,
         IReadOnlyDictionary<RunRngType, ulong>? rngOverrides)
     {
+        // Each attempt decodes its own copy: replaying mutates the run save (e.g. map point history),
+        // which would shift floor-seeded rolls such as an encounter's monster starting moves.
+        var fresh = new PacketReader();
+        fresh.Reset(Convert.FromBase64String(request.Replay));
+        replay = fresh.Read<CombatReplay>();
         engineError = false;
         engineErrorText = null;
         engineErrorFull = null;

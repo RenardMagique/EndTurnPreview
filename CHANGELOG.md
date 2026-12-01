@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.6
+
+- Fixed a `Combat state mismatch` (e.g. Scrolls of Biting) when the forecast branched on a card choice: each branch now replays a fresh copy of the run.
+
 ## 0.18.5
 
 - A forecast that times out is retried once in a fresh simulator instead of being dropped.
