@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using BaseLib.Config;
 using Godot;
 using HarmonyLib;
@@ -10,7 +10,7 @@ namespace EndTurnDamagePreview;
 public static class MainFile
 {
     public const string ModId = "EndTurnDamagePreview";
-    public const string Version = "v0.18.9-ts";
+    public const string Version = "v0.18.10-ts";
 
     public static void Initialize()
     {

@@ -1,4 +1,9 @@
-﻿# Changelog
+# Changelog
+
+## 0.18.10-ts (talentshards branch)
+
+- Forecasts compute about 4x faster (the simulator no longer sleeps between replayed actions).
+- The exact forecast shows as soon as it is ready; ranges from random rolls or card choices follow.
 
 ## 0.18.9-ts (talentshards branch)
 

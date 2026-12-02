@@ -413,6 +413,8 @@ internal static class Engine
         if (!replaced) throw new InvalidOperationException("Unsupported Decimillipede reattach layout");
     }
 
+    internal static Action<SimulationResult>? PartialResult;
+
     internal static async Task<SimulationResult> Simulate(string json, string data)
     {
         // Kept before simulating, so a request that kills the worker can still be replayed offline.
@@ -444,6 +446,8 @@ internal static class Engine
         if (engineErrorFull != null) DumpFailure(json, engineErrorFull);
         else if (exact.Result.Status.StartsWith("Combat state mismatch", StringComparison.Ordinal)) DumpFailure(json, exact.Result.Status);
         if (!exact.Result.Verified) return exact.Result;
+        // Server mode shows the exact forecast while the alternate branches are computed.
+        void Partial() => PartialResult?.Invoke(exact.Result);
 
         if (exact.ChoiceCounts is { Length: > 0 } counts)
         {
@@ -451,6 +455,7 @@ internal static class Engine
             const int maxChoiceBranches = 12;
             long combinations = counts.Aggregate(1L, (total, count) => total * count);
             if (combinations > maxChoiceBranches) return Unknown("Player choice required");
+            Partial();
             var choiceOutcomes = new List<SimulationResult> { exact.Result };
             for (int combination = 1; combination < combinations; combination++)
             {
@@ -482,6 +487,7 @@ internal static class Engine
             _ => false
         }).Distinct().ToArray();
         if (sensitive.Length == 0) return exact.Result;
+        Partial();
 
         var outcomes = new List<SimulationResult> { exact.Result };
         const int alternateBranches = 12;
@@ -543,10 +549,10 @@ internal static class Engine
                 switch (item.eventType)
                 {
                     case CombatReplayEventType.GameAction:
-                        while (CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Delay(1);
+                        while (CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Yield();
                         var action = item.action!.ToGameAction(state.GetPlayer(item.playerId!.Value)!);
                         if (action.ActionType == GameActionType.CombatPlayPhaseOnly)
-                            while (CombatManager.Instance.DebugOnlyGetState()?.CurrentSide == CombatSide.Enemy) await Task.Delay(1);
+                            while (CombatManager.Instance.DebugOnlyGetState()?.CurrentSide == CombatSide.Enemy) await Task.Yield();
                         run.ActionQueueSet.EnqueueWithoutSynchronizing(action);
                         if (action is EndPlayerTurnAction or ReadyToBeginEnemyTurnAction) await run.ActionExecutor.FinishedExecutingActions();
                         break;
@@ -564,7 +570,7 @@ internal static class Engine
                 await Task.Yield();
             }
             await run.ActionExecutor.FinishedExecutingActions();
-            while (CombatManager.Instance.IsStarting || CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Delay(1);
+            while (CombatManager.Instance.IsStarting || CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Yield();
             var combat = CombatManager.Instance.DebugOnlyGetState();
             if (engineError) return new(Unknown("Replay produced an engine error" + ErrorSuffix()), [], false, state.Rng.Seed);
             if (combat == null) return new(Unknown("Replay did not restore combat"), [], false, state.Rng.Seed);
@@ -884,14 +890,14 @@ internal static class Engine
                 eventEncounter = encounter.Id.ToString();
                 await (Task)enterRoom.Invoke(run, [new CombatRoom(encounter.ToMutable(), state), false])!;
             }
-            while (CombatManager.Instance.IsStarting) await Task.Delay(1);
+            while (CombatManager.Instance.IsStarting) await Task.Yield();
             await run.ActionExecutor.FinishedExecutingActions();
             var combat = CombatManager.Instance.DebugOnlyGetState()!;
             for (int turn = 0; turn < 2; turn++)
             {
                 int round = combat.RoundNumber;
                 run.ActionQueueSynchronizer.RequestEnqueue(new EndPlayerTurnAction(player, player.PlayerCombatState!.TurnNumber));
-                while (combat.RoundNumber == round || CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Delay(1);
+                while (combat.RoundNumber == round || CombatManager.Instance.EndingPlayerTurnPhaseOne || CombatManager.Instance.EndingPlayerTurnPhaseTwo) await Task.Yield();
                 await run.ActionExecutor.FinishedExecutingActions();
             }
             var defend = player.PlayerCombatState!.Hand.Cards.FirstOrDefault(c => c.Id.Entry.StartsWith("DEFEND", StringComparison.Ordinal));
