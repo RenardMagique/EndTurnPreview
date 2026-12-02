@@ -42,6 +42,7 @@ internal static class Program
                 {
                     await Engine.Warm(data, args.Contains("--baselib"), mods);
                     Console.WriteLine("READY");
+                    Engine.PartialResult = partial => Console.WriteLine("PARTIAL " + JsonSerializer.Serialize(partial));
                     string? input;
                     while ((input = Console.ReadLine()) != null)
                     {

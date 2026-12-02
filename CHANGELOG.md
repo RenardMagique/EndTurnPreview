@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.7
+
+- Forecasts compute about 4x faster (the simulator no longer sleeps between replayed actions).
+- The exact forecast shows as soon as it is ready; ranges from random rolls or card choices follow.
+
 ## 0.18.6
 
 - Fixed a `Combat state mismatch` (e.g. Scrolls of Biting) when the forecast branched on a card choice: each branch now replays a fresh copy of the run.

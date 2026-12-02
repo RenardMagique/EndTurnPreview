@@ -19,6 +19,9 @@ internal static class SimulationClient
 {
     private static readonly FieldInfo replayField = AccessTools.Field(typeof(CombatReplayWriter), "_replay");
     private static Task<SimulationResult>? computation;
+    // The exact forecast the worker sends before its alternate branches (random rolls, choices).
+    private static SimulationResult? partialResult;
+    private static int requestSerial;
     private static bool dirty = true;
     private static Forecast pending = Forecast.Pending("Calculating…");
     private static WorkerSession? session;
@@ -118,6 +121,8 @@ internal static class SimulationClient
     internal static void Invalidate()
     {
         computation = null;
+        partialResult = null;
+        requestSerial++;
         dirty = true;
         pending = Forecast.Pending("Calculating…");
         computationStartedAt = 0;
@@ -159,7 +164,7 @@ internal static class SimulationClient
                 slowComputationLogged = true;
                 LogFailure("Simulation still pending after 1 second");
             }
-            return pending;
+            return partialResult is { Verified: true } partial ? Forecast.FromResult(partial, creature) : pending;
         }
         var result = computation.Result;
         LogResult(result);
@@ -194,9 +199,11 @@ internal static class SimulationClient
             typeof(CombatState).Module.ModuleVersionId.ToString(), loadedMods.Any(mod => mod.Id == "BaseLib"), loadedMods, encounter,
             LocalNetId: MegaCrit.Sts2.Core.Context.LocalContext.NetId,
             EventLayoutCombat: encounter != null && eventLayoutCombat);
+        partialResult = null;
+        int serial = ++requestSerial;
         computation = session == null
             ? Task.FromResult(Unavailable("Simulator unavailable"))
-            : session.Simulate(JsonSerializer.Serialize(request));
+            : session.Simulate(JsonSerializer.Serialize(request), partial => { if (serial == requestSerial) partialResult = partial; });
         computationStartedAt = Stopwatch.GetTimestamp();
         slowComputationLogged = false;
         return Forecast.Pending("Calculating…");
@@ -312,7 +319,7 @@ internal static class SimulationClient
             catch (Exception ex) { startupError = ex.GetType().Name + ": " + ex.Message; return false; }
         }
 
-        internal async Task<SimulationResult> Simulate(string request)
+        internal async Task<SimulationResult> Simulate(string request, Action<SimulationResult>? onPartial = null)
         {
             await requestGate.WaitAsync();
             try
@@ -326,6 +333,12 @@ internal static class SimulationClient
                         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                         await process!.StandardInput.WriteLineAsync(request.AsMemory(), timeout.Token);
                         string? json = await process.StandardOutput.ReadLineAsync(timeout.Token);
+                        while (json != null && json.StartsWith("PARTIAL ", StringComparison.Ordinal))
+                        {
+                            try { if (JsonSerializer.Deserialize<SimulationResult>(json[8..]) is { } partial) onPartial?.Invoke(partial); }
+                            catch (JsonException) { }
+                            json = await process.StandardOutput.ReadLineAsync(timeout.Token);
+                        }
                         if (json != null)
                         {
                             var response = JsonSerializer.Deserialize<SimulationServerResponse>(json);
