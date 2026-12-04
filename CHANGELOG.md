@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.8
+
+- I Am Invincible in the draw pile: the draw order is hidden, so the preview shows the HP and Block range for it being on top or not (exact when it is the only card left).
+
 ## 0.18.7
 
 - Forecasts compute about 4x faster (the simulator no longer sleeps between replayed actions).

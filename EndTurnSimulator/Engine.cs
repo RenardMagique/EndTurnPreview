@@ -28,7 +28,11 @@ namespace EndTurnSimulator;
 internal static class Engine
 {
     private sealed record ForecastAttempt(
-        SimulationResult Result, RunRngType[] UsedRngs, bool HasStampede, ulong RunSeed, int[]? ChoiceCounts = null);
+        SimulationResult Result, RunRngType[] UsedRngs, bool HasStampede, ulong RunSeed, int[]? ChoiceCounts = null,
+        bool DrawTopHidden = false);
+    // The player cannot see the draw pile order. 1: an end-of-turn top-of-pile card (I Am Invincible) is on top;
+    // 2: another card is on top.
+    private static int drawTopBranch;
 
     // Card choices made during the forecast (e.g. the Knowledge Demon's curse): each option is simulated
     // in turn and the forecast shows the range. choicePlan picks the option of the n-th choice (0 by default).
@@ -394,7 +398,28 @@ internal static class Engine
         else if (exact.Result.Status.StartsWith("Combat state mismatch", StringComparison.Ordinal)) DumpFailure(json, exact.Result.Status);
         if (!exact.Result.Verified) return exact.Result;
         // Server mode shows the exact forecast while the alternate branches are computed.
-        void Partial() => PartialResult?.Invoke(exact.Result);
+        // The exact forecast would reveal the hidden draw pile order: show it only once the branches are in.
+        void Partial() { if (!exact.DrawTopHidden) PartialResult?.Invoke(exact.Result); }
+        var drawOutcomes = new List<SimulationResult>();
+        if (exact.DrawTopHidden)
+            foreach (int branch in new[] { 1, 2 })
+            {
+                drawTopBranch = branch;
+                try
+                {
+                    var alternate = await RunForecastAttempt(request, replay, null);
+                    if (alternate.Result.Verified) drawOutcomes.Add(alternate.Result);
+                }
+                finally { drawTopBranch = 0; }
+            }
+        SimulationResult WithDrawOrder(SimulationResult result)
+        {
+            if (drawOutcomes.Count == 0) return result;
+            var combined = CombineRandomOutcomes([result, .. drawOutcomes], []);
+            return combined.Randomized
+                ? combined with { Status = exact.Result.Status + " (HIDDEN RANDOMNESS)", RandomSources = [.. result.RandomSources, "DrawPileOrder"] }
+                : combined;
+        }
 
         if (exact.ChoiceCounts is { Length: > 0 } counts)
         {
@@ -417,9 +442,9 @@ internal static class Engine
                 finally { choicePlan = []; }
             }
             var combined = CombineRandomOutcomes(choiceOutcomes, []);
-            return combined.Randomized
+            return WithDrawOrder(combined.Randomized
                 ? combined with { Status = exact.Result.Status + " (DEPENDS ON CHOICE)", RandomSources = ["PlayerChoice"] }
-                : combined;
+                : combined);
         }
 
         // MonsterAi rolls select a later visible intent after the current enemy turn,
@@ -433,7 +458,7 @@ internal static class Engine
             RunRngType.Shuffle => exact.HasStampede,
             _ => false
         }).Distinct().ToArray();
-        if (sensitive.Length == 0) return exact.Result;
+        if (sensitive.Length == 0) return WithDrawOrder(exact.Result);
         Partial();
 
         var outcomes = new List<SimulationResult> { exact.Result };
@@ -445,7 +470,7 @@ internal static class Engine
             var alternate = await RunForecastAttempt(request, replay, overrides);
             if (alternate.Result.Verified) outcomes.Add(alternate.Result);
         }
-        return CombineRandomOutcomes(outcomes, sensitive);
+        return WithDrawOrder(CombineRandomOutcomes(outcomes, sensitive));
     }
 
     private static async Task<ForecastAttempt> RunForecastAttempt(
@@ -527,6 +552,17 @@ internal static class Engine
 
             bool hasStampede = combat.Players.Any(player => player.Creature.Powers.Any(power =>
                 power.Id.ToString().Contains("STAMPEDE", StringComparison.OrdinalIgnoreCase)));
+            bool drawTopHidden = false;
+            foreach (var player in combat.Players)
+            {
+                var pile = MegaCrit.Sts2.Core.Entities.Cards.PileTypeExtensions.GetPile(MegaCrit.Sts2.Core.Entities.Cards.PileType.Draw, player);
+                var sensitiveCard = pile.Cards.FirstOrDefault(ReadsDrawTopAtEndOfTurn);
+                if (sensitiveCard == null || pile.Cards.Count < 2) continue;
+                drawTopHidden = true;
+                if (drawTopBranch == 1) pile.MoveToTopInternal(sensitiveCard);
+                else if (drawTopBranch == 2 && pile.Cards.FirstOrDefault(c => !ReadsDrawTopAtEndOfTurn(c)) is { } other)
+                    pile.MoveToTopInternal(other);
+            }
             if (rngOverrides != null)
                 foreach (var (type, seed) in rngOverrides) state.Rng.MockRng(type, seed);
             var before = state.Rng.ToSerializable().Rngs;
@@ -535,7 +571,7 @@ internal static class Engine
             var used = before.Keys.Concat(after.Keys).Distinct()
                 .Where(type => before.GetValueOrDefault(type) != after.GetValueOrDefault(type))
                 .ToArray();
-            return new(result, used, hasStampede, state.Rng.Seed, choiceCounts.ToArray());
+            return new(result, used, hasStampede, state.Rng.Seed, choiceCounts.ToArray(), drawTopHidden);
         }
         finally
         {
@@ -546,6 +582,11 @@ internal static class Engine
             turnLoopTaskField.SetValue(CombatManager.Instance, null);
         }
     }
+
+    // Cards that act at end of turn from the top of the draw pile (I Am Invincible, or a mod card doing the same).
+    private static bool ReadsDrawTopAtEndOfTurn(MegaCrit.Sts2.Core.Models.CardModel card) =>
+        card.GetType().GetMethod("AfterAutoPostPlayPhaseEntered", BindingFlags.Instance | BindingFlags.Public)?.DeclaringType
+            is { } declaring && declaring != typeof(MegaCrit.Sts2.Core.Models.CardModel) && declaring != typeof(AbstractModel);
 
     private static ulong MixSeed(ulong seed, RunRngType type, int branch)
     {
