@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.10
+
+- Fixed the simulator crashing when a Soul Nexus dies during the forecast (its death handler only plays an animation).
+
 ## 0.18.9
 
 - Fixed the simulator crashing when Archaic Tooth holds Suppress (its tooltip loaded a power icon).

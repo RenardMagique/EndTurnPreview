@@ -142,6 +142,9 @@ internal static class Engine
         // A power's small icon loads straight through Godot's ResourceLoader (e.g. Archaic Tooth holding Suppress builds its tooltip on load).
         patches.Patch(AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.Icon)),
             prefix: new HarmonyMethod(typeof(Engine), nameof(ReturnNullObject)));
+        // Soul Nexus's death handler only swaps its Spine animation through NCombatRoom (no null check).
+        patches.Patch(AccessTools.DeclaredMethod(AccessTools.TypeByName("MegaCrit.Sts2.Core.Models.Monsters.SoulNexus"), "AfterDeath",
+            [typeof(MegaCrit.Sts2.Core.Entities.Creatures.Creature)]), prefix: new HarmonyMethod(typeof(Engine), nameof(Skip)));
         // Their BeforeDeath only plays audio (without a null check) and animations.
         Patch("MegaCrit.Sts2.Core.Models.Monsters.Crusher:BeforeDeath", nameof(NoTurnLoopWait));
         Patch("MegaCrit.Sts2.Core.Models.Monsters.Rocket:BeforeDeath", nameof(NoTurnLoopWait));
