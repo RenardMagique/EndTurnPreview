@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.12-ts (talentshards branch)
+
+- Fixed the simulator crashing when Archaic Tooth holds Suppress (its tooltip loaded a power icon).
+
 ## 0.18.11-ts (talentshards branch)
 
 - I Am Invincible in the draw pile: the draw order is hidden, so the preview shows the HP and Block range for it being on top or not (exact when it is the only card left).
