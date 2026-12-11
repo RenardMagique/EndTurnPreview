@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.13-ts (talentshards branch)
+
+- Fixed the simulator crashing when a Soul Nexus dies during the forecast (its death handler only plays an animation).
+
 ## 0.18.12-ts (talentshards branch)
 
 - Fixed the simulator crashing when Archaic Tooth holds Suppress (its tooltip loaded a power icon).

@@ -10,7 +10,7 @@ namespace EndTurnDamagePreview;
 public static class MainFile
 {
     public const string ModId = "EndTurnDamagePreview";
-    public const string Version = "v0.18.12-ts";
+    public const string Version = "v0.18.13-ts";
 
     public static void Initialize()
     {
