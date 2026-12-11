@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.9
+
+- Fixed the simulator crashing when Archaic Tooth holds Suppress (its tooltip loaded a power icon).
+
 ## 0.18.8
 
 - I Am Invincible in the draw pile: the draw order is hidden, so the preview shows the HP and Block range for it being on top or not (exact when it is the only card left).

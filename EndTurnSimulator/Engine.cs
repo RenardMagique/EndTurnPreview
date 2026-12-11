@@ -139,6 +139,9 @@ internal static class Engine
         Patch("MegaCrit.Sts2.Core.Combat.CombatManager:WaitForPreviousTurnLoopToFinish", nameof(NoTurnLoopWait));
         // Hover tips and icons load textures (e.g. Touch of Orobas -> Cracked Core -> orb icon) through native Godot.
         Patch("MegaCrit.Sts2.Core.Assets.AssetCache:LoadAsset", nameof(NoAsset));
+        // A power's small icon loads straight through Godot's ResourceLoader (e.g. Archaic Tooth holding Suppress builds its tooltip on load).
+        patches.Patch(AccessTools.PropertyGetter(typeof(PowerModel), nameof(PowerModel.Icon)),
+            prefix: new HarmonyMethod(typeof(Engine), nameof(ReturnNullObject)));
         // Their BeforeDeath only plays audio (without a null check) and animations.
         Patch("MegaCrit.Sts2.Core.Models.Monsters.Crusher:BeforeDeath", nameof(NoTurnLoopWait));
         Patch("MegaCrit.Sts2.Core.Models.Monsters.Rocket:BeforeDeath", nameof(NoTurnLoopWait));
